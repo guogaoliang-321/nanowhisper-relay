@@ -22,7 +22,19 @@ const storage = multer.diskStorage({
 });
 const upload = multer({ storage, limits: { fileSize: 100 * 1024 * 1024 } });
 
-// Auth check — skip if AUTH_TOKEN not set
+// Health check — always public
+app.get('/health', (_req, res) => res.json({ ok: true }));
+
+// GET /audio/:name — public so Volcengine can fetch it
+app.get('/audio/:name', (req, res) => {
+  const name = path.basename(req.params.name);
+  const filepath = path.join(UPLOAD_DIR, name);
+  if (!fs.existsSync(filepath)) return res.status(404).json({ error: 'Not found or expired' });
+  res.setHeader('Content-Type', 'audio/wav');
+  res.sendFile(filepath);
+});
+
+// Auth check for upload — skip if AUTH_TOKEN not set
 app.use((req, res, next) => {
   if (!AUTH_TOKEN) return next();
   if (req.headers['x-upload-token'] === AUTH_TOKEN) return next();
@@ -36,16 +48,5 @@ app.post('/upload', upload.single('file'), (req, res) => {
   setTimeout(() => fs.unlink(req.file.path, () => {}), TTL_MS);
   res.json({ url });
 });
-
-// GET /audio/:name  →  serves the file
-app.get('/audio/:name', (req, res) => {
-  const name = path.basename(req.params.name); // strip path traversal
-  const filepath = path.join(UPLOAD_DIR, name);
-  if (!fs.existsSync(filepath)) return res.status(404).json({ error: 'Not found or expired' });
-  res.setHeader('Content-Type', 'audio/wav');
-  res.sendFile(filepath);
-});
-
-app.get('/health', (_req, res) => res.json({ ok: true }));
 
 app.listen(PORT, () => console.log(`nanowhisper-relay listening on ${PORT}`));
